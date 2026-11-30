@@ -1,21 +1,7 @@
-import 'package:chewie/chewie.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:video_player/video_player.dart';
 
-import '../../../../core/errors/app_exception.dart';
-import '../../../../core/router/app_routes.dart';
-import '../../../../core/widgets/app_primary_button.dart';
-import '../../../../core/widgets/error_view.dart';
-import '../../../../core/widgets/loading_view.dart';
-import '../../../courses/domain/entities/course_content.dart';
-import '../../../courses/presentation/viewmodels/course_details_viewmodel.dart';
-import '../../../courses/presentation/viewmodels/enrollment_viewmodel.dart';
-import '../../domain/entities/course_progress.dart';
-import '../viewmodels/lesson_progress_viewmodel.dart';
-
-class LessonPlayerScreen extends ConsumerStatefulWidget {
+class LessonPlayerScreen extends StatefulWidget {
   const LessonPlayerScreen({
     super.key,
     required this.courseId,
@@ -26,281 +12,346 @@ class LessonPlayerScreen extends ConsumerStatefulWidget {
   final String lessonId;
 
   @override
-  ConsumerState<LessonPlayerScreen> createState() => _LessonPlayerScreenState();
+  State<LessonPlayerScreen> createState() => _LessonPlayerScreenState();
 }
 
-class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
-  bool _busy = false;
+class _LessonPlayerScreenState extends State<LessonPlayerScreen> {
+  static const Color _bgDark = Color(0xFF0F172A);
+  static const Color _surfaceCard = Color(0xFF1E293B);
+  static const Color _accentBlue = Color(0xFF2563EB);
+  static const Color _mutedText = Color(0xFF94A3B8);
+  static const Color _borderColor = Color(0xFF334155);
 
-  Future<void> _toggleComplete(Lesson lesson, bool currentlyDone) async {
-    setState(() => _busy = true);
-    try {
-            await ref.read(lessonProgressControllerProvider).setCompleted(
-            courseId: widget.courseId,
-            lessonId: lesson.id,
-            lessonTitle: lesson.title,
-            completed: !currentlyDone,
-          );
-    } on AppException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not save your progress.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  bool _isPlaying = false;
+  bool _isCompleted = false;
+  double _progress = 0.35;
+
+  final List<_LessonItem> _lessons = const [
+    _LessonItem(
+      id: '1',
+      code: '01',
+      title: 'Project Setup & Dependencies',
+      duration: '10m 15s',
+      isDone: true,
+    ),
+    _LessonItem(
+      id: '2',
+      code: '02',
+      title: 'Controllers & Request Mapping',
+      duration: '14m 20s',
+      isDone: true,
+    ),
+    _LessonItem(
+      id: '5',
+      code: '05',
+      title: 'Global Exception Handling',
+      duration: '15m 40s',
+      isDone: false,
+    ),
+    _LessonItem(
+      id: '6',
+      code: '06',
+      title: 'Validation & Bean Constraints',
+      duration: '12m 50s',
+      isDone: false,
+      isLocked: true,
+    ),
+  ];
+
+  void _togglePlay() {
+    setState(() {
+      _isPlaying = !_isPlaying;
+    });
   }
 
-  void _goTo(Lesson lesson) {
-    // Replace, so Back returns to the course instead of the previous lesson.
-    context.pushReplacement(AppRoutes.lesson(widget.courseId, lesson.id));
+  void _toggleComplete() {
+    setState(() {
+      _isCompleted = !_isCompleted;
+      if (_isCompleted && _progress < 1.0) {
+        _progress = 1.0;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final contentAsync = ref.watch(courseContentProvider(widget.courseId));
-    final enrolled =
-        ref.watch(enrolledCourseIdsProvider).contains(widget.courseId);
-    final progress = ref.watch(courseProgressProvider(widget.courseId)).value ??
-        CourseProgress.empty;
+    final activeLesson = _lessons.firstWhere(
+      (item) => item.id == widget.lessonId,
+      orElse: () => _lessons[2],
+    );
 
-    return contentAsync.when(
-      loading: () => Scaffold(
-        appBar: AppBar(),
-        body: const LoadingView(),
-      ),
-      error: (e, _) => Scaffold(
-        appBar: AppBar(),
-        body: ErrorView(
-          message: e is AppException ? e.message : 'Could not load the lesson.',
-          onRetry: () =>
-              ref.invalidate(courseContentProvider(widget.courseId)),
+    return Scaffold(
+      backgroundColor: _bgDark,
+      appBar: AppBar(
+        backgroundColor: _bgDark,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/explore/course/${widget.courseId}');
+            }
+          },
+        ),
+        title: Text(
+          'Lesson ${activeLesson.code}: ${activeLesson.title}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
-      data: (content) {
-        final lessons = content.modules.expand((m) => m.lessons).toList();
-        final index = lessons.indexWhere((l) => l.id == widget.lessonId);
-        if (index < 0) {
-          return Scaffold(
-            appBar: AppBar(),
-            body: const ErrorView(message: 'Lesson not found.'),
-          );
-        }
-        final lesson = lessons[index];
-        final canWatch = enrolled || lesson.isPreview;
-        final done = progress.isCompleted(lesson.id);
-        final theme = Theme.of(context);
-
-        return Scaffold(
-          appBar: AppBar(title: Text(lesson.title)),
-          body: Column(
-            children: [
-              if (canWatch)
-                // The key restarts the player when the lesson changes.
-                _VideoArea(key: ValueKey(lesson.id), url: lesson.videoUrl)
-              else
-                const _LockedArea(),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Text(
-                      lesson.title,
-                      style: theme.textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Video Player Container
+            Container(
+              height: 220,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: const Color(0xFF020617),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: _borderColor),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const SizedBox(height: 24),
+                  GestureDetector(
+                    onTap: _togglePlay,
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: _accentBlue.withValues(alpha: 0.9),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        _isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 36,
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Lesson ${index + 1} of ${lessons.length}',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: theme.colorScheme.outline),
-                    ),
-                    if (enrolled) ...[
-                      const SizedBox(height: 12),
-                      LinearProgressIndicator(
-                        value: (progress.percentage / 100).clamp(0.0, 1.0),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${progress.percentage.round()}% of the course complete',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: theme.colorScheme.outline),
-                      ),
-                    ],
-                    if ((lesson.content ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      Text(lesson.content!, style: theme.textTheme.bodyMedium),
-                    ],
-                    const SizedBox(height: 24),
-                    if (enrolled)
-                      AppPrimaryButton(
-                        label: done ? 'Mark as not complete' : 'Mark as complete',
-                        icon:
-                            done ? Icons.undo : Icons.check_circle_outline,
-                        isLoading: _busy,
-                        onPressed: () => _toggleComplete(lesson, done),
-                      ),
-                    const SizedBox(height: 12),
-                    Row(
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: index > 0
-                                ? () => _goTo(lessons[index - 1])
-                                : null,
-                            icon: const Icon(Icons.chevron_left),
-                            label: const Text('Previous'),
+                        SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            trackHeight: 4,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6,
+                            ),
+                            activeTrackColor: _accentBlue,
+                            inactiveTrackColor: _borderColor,
+                            thumbColor: Colors.white,
+                          ),
+                          child: Slider(
+                            value: _progress.clamp(0.0, 1.0),
+                            onChanged: (value) {
+                              setState(() {
+                                _progress = value;
+                              });
+                            },
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: index < lessons.length - 1
-                                ? () => _goTo(lessons[index + 1])
-                                : null,
-                            icon: const Icon(Icons.chevron_right),
-                            label: const Text('Next'),
-                          ),
+                        const Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '05:28',
+                              style: TextStyle(
+                                color: _mutedText,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              '15:40',
+                              style: TextStyle(
+                                color: _mutedText,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
+            ),
 
-/// Black 16:9 frame, never taller than 45% of the screen.
-class _PlayerFrame extends StatelessWidget {
-  const _PlayerFrame({required this.child});
+            const SizedBox(height: 16),
 
-  final Widget child;
+            // Lesson Title & Metadata
+            Text(
+              activeLesson.title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Course ID: ${widget.courseId} · ${activeLesson.duration}',
+              style: const TextStyle(
+                color: _mutedText,
+                fontSize: 13,
+              ),
+            ),
 
-  @override
-  Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.45;
-    return Container(
-      width: double.infinity,
-      color: Colors.black,
-      alignment: Alignment.center,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Center(child: child),
+            const SizedBox(height: 16),
+
+            // Previous & Complete Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      }
+                    },
+                    icon: const Icon(Icons.skip_previous_rounded, size: 18),
+                    label: const Text('Previous'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: _borderColor),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _toggleComplete,
+                    icon: Icon(
+                      _isCompleted
+                          ? Icons.check_circle_rounded
+                          : Icons.check_rounded,
+                      size: 18,
+                    ),
+                    label: Text(_isCompleted ? 'Completed' : 'Complete'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor:
+                          _isCompleted ? const Color(0xFF16A34A) : _accentBlue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 20),
+
+            // Lessons List Header
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Lessons',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${_lessons.length} items',
+                  style: const TextStyle(
+                    color: _mutedText,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Lessons Playlist Cards
+            ..._lessons.map((item) {
+              final isCurrent = item.id == widget.lessonId;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: isCurrent ? const Color(0xFF172554) : _surfaceCard,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isCurrent ? _accentBlue : _borderColor,
+                  ),
+                ),
+                child: ListTile(
+                  enabled: !item.isLocked,
+                  onTap: item.isLocked
+                      ? null
+                      : () {
+                          context.go(
+                            '/explore/course/${widget.courseId}/lesson/${item.id}',
+                          );
+                        },
+                  leading: Icon(
+                    item.isLocked
+                        ? Icons.lock_outline_rounded
+                        : item.isDone
+                            ? Icons.check_circle_rounded
+                            : Icons.play_circle_fill_rounded,
+                    color: item.isLocked
+                        ? _mutedText
+                        : item.isDone
+                            ? const Color(0xFF4ADE80)
+                            : _accentBlue,
+                  ),
+                  title: Text(
+                    '${item.code}. ${item.title}',
+                    style: TextStyle(
+                      color: item.isLocked ? _mutedText : Colors.white,
+                      fontSize: 14,
+                      fontWeight:
+                          isCurrent ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                  subtitle: Text(
+                    item.duration,
+                    style: const TextStyle(color: _mutedText, fontSize: 12),
+                  ),
+                ),
+              );
+            }),
+          ],
         ),
       ),
     );
   }
 }
 
-class _LockedArea extends StatelessWidget {
-  const _LockedArea();
+class _LessonItem {
+  const _LessonItem({
+    required this.id,
+    required this.code,
+    required this.title,
+    required this.duration,
+    this.isDone = false,
+    this.isLocked = false,
+  });
 
-  @override
-  Widget build(BuildContext context) {
-    return const _PlayerFrame(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.lock_outline, color: Colors.white70, size: 40),
-          SizedBox(height: 8),
-          Text(
-            'Enroll in this course to watch',
-            style: TextStyle(color: Colors.white70),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VideoArea extends StatefulWidget {
-  const _VideoArea({super.key, required this.url});
-
-  final String? url;
-
-  @override
-  State<_VideoArea> createState() => _VideoAreaState();
-}
-
-class _VideoAreaState extends State<_VideoArea> {
-  VideoPlayerController? _video;
-  ChewieController? _chewie;
-  bool _failed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _init();
-  }
-
-  Future<void> _init() async {
-    final url = widget.url;
-    if (url == null || url.isEmpty) return;
-    try {
-      final video = VideoPlayerController.networkUrl(Uri.parse(url));
-      _video = video;
-      await video.initialize();
-      if (!mounted) return; // dispose() already released the controller
-      setState(() {
-        _chewie = ChewieController(
-          videoPlayerController: video,
-          autoPlay: false,
-          allowFullScreen: true,
-          allowPlaybackSpeedChanging: true,
-          playbackSpeeds: const [0.5, 0.75, 1, 1.25, 1.5, 2],
-          aspectRatio: video.value.aspectRatio,
-        );
-      });
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _chewie?.dispose();
-    _video?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    Widget child;
-    final url = widget.url;
-    if (url == null || url.isEmpty) {
-      child = const Text('This lesson has no video.',
-          style: TextStyle(color: Colors.white70));
-    } else if (_failed) {
-      child = const Text('Could not load the video.',
-          style: TextStyle(color: Colors.white70));
-    } else if (_chewie == null) {
-      child = const CircularProgressIndicator();
-    } else {
-      child = Chewie(controller: _chewie!);
-    }
-
-    return _PlayerFrame(child: child);
-  //   return AspectRatio(
-  //     aspectRatio: 16 / 9,
-  //     child: Container(
-  //       color: Colors.black,
-  //       alignment: Alignment.center,
-  //       child: child,
-  //     ),
-  //   );
-  }
+  final String id;
+  final String code;
+  final String title;
+  final String duration;
+  final bool isDone;
+  final bool isLocked;
 }
