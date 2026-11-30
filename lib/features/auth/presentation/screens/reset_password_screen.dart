@@ -6,6 +6,7 @@ import '../../../../core/router/app_routes.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/widgets/app_primary_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/auth_scaffold.dart';
 import '../viewmodels/password_reset_viewmodel.dart';
 
 class ResetPasswordScreen extends ConsumerStatefulWidget {
@@ -42,92 +43,104 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         );
   }
 
+  void _resend() {
+    ref.read(passwordResetProvider.notifier).requestCode(widget.email);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final state = ref.watch(passwordResetProvider);
 
     ref.listen<PasswordResetState>(passwordResetProvider, (previous, next) {
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      final messenger = ScaffoldMessenger.of(context);
+
       if (next.status == ResetStatus.success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Password updated. Please log in.')),
-        );
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Password updated. Please log in.')),
+          );
         context.go(AppRoutes.login);
+      } else if (next.status == ResetStatus.codeSent) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('A new code was sent.')),
+          );
       } else if (next.status == ResetStatus.failure &&
           next.errorMessage != null) {
-        ScaffoldMessenger.of(context)
+        messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text(next.errorMessage!)));
       }
     });
 
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('Reset password',
-                        style: theme.textTheme.headlineMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Enter the code sent to ${widget.email} and choose a new password.',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: theme.colorScheme.outline),
-                    ),
-                    const SizedBox(height: 4),
-                    Text('Demo code: 123456',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: theme.colorScheme.outline)),
-                    const SizedBox(height: 24),
-                    AppTextField(
-                      label: 'Code',
-                      controller: _code,
-                      prefixIcon: Icons.pin_outlined,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      validator: (v) => (v == null || v.trim().length != 6)
-                          ? 'Enter the 6-digit code'
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-                    AppTextField(
-                      label: 'New password',
-                      controller: _password,
-                      prefixIcon: Icons.lock_outline,
-                      isPassword: true,
-                      textInputAction: TextInputAction.next,
-                      validator: Validators.password,
-                    ),
-                    const SizedBox(height: 16),
-                    AppTextField(
-                      label: 'Confirm new password',
-                      controller: _confirm,
-                      prefixIcon: Icons.lock_outline,
-                      isPassword: true,
-                      textInputAction: TextInputAction.done,
-                      validator: (v) =>
-                          Validators.confirmPassword(v, _password.text),
-                    ),
-                    const SizedBox(height: 24),
-                    AppPrimaryButton(
-                      label: 'Reset password',
-                      isLoading: state.isLoading,
-                      onPressed: _submit,
-                    ),
-                  ],
-                ),
+    return AuthScaffold(
+      onBack: () =>
+          context.canPop() ? context.pop() : context.go(AppRoutes.login),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AuthHeader(
+              title: 'Reset password',
+              subtitle:
+                  'Enter the 6-digit code sent to ${widget.email} and choose a new password.',
+              icon: Icons.password_rounded,
+            ),
+            const SizedBox(height: 32),
+            AppTextField(
+              label: 'Code',
+              controller: _code,
+              prefixIcon: Icons.pin_outlined,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              validator: (v) => (v == null || v.trim().length != 6)
+                  ? 'Enter the 6-digit code'
+                  : null,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: state.isLoading ? null : _resend,
+                child: const Text('Resend code'),
               ),
             ),
-          ),
+            const SizedBox(height: 8),
+            AppTextField(
+              label: 'New password',
+              controller: _password,
+              prefixIcon: Icons.lock_outline,
+              isPassword: true,
+              textInputAction: TextInputAction.next,
+              validator: Validators.password,
+            ),
+            const SizedBox(height: 16),
+            AppTextField(
+              label: 'Confirm new password',
+              controller: _confirm,
+              prefixIcon: Icons.lock_outline,
+              isPassword: true,
+              textInputAction: TextInputAction.done,
+              validator: (v) => Validators.confirmPassword(v, _password.text),
+            ),
+            const SizedBox(height: 24),
+            AppPrimaryButton(
+              label: 'Reset password',
+              isLoading: state.isLoading,
+              onPressed: _submit,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Codes expire after a few minutes.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: theme.colorScheme.outline),
+            ),
+          ],
         ),
       ),
     );
