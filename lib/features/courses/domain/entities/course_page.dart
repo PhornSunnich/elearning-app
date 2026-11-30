@@ -8,12 +8,16 @@ class CoursePage extends Equatable {
     required this.items,
     required this.page,
     required this.isLast,
+    this.total = 0,
   });
 
   final List<Course> items;
   final int page;
   final bool isLast;
 
+  /// How many courses match the filters in total, across all pages.
+  final int total;
+
   @override
-  List<Object?> get props => [items, page, isLast];
+  List<Object?> get props => [items, page, isLast, total];
 }

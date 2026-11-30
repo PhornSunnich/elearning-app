@@ -11,13 +11,17 @@ import '../../domain/entities/review.dart';
 import '../../domain/repositories/review_repository.dart';
 import 'course_details_viewmodel.dart';
 import 'courses_viewmodel.dart';
+import '../../../notifications/domain/entities/app_notification.dart';
+import '../../../notifications/presentation/viewmodels/notifications_viewmodel.dart';
 
 final reviewRepositoryProvider = Provider<ReviewRepository>((ref) {
   return ApiReviewRepository(ReviewRemoteDataSource(ref.read(dioProvider)));
 });
 
-final courseReviewsProvider =
-    FutureProvider.family<CourseReviews, String>((ref, courseId) {
+final courseReviewsProvider = FutureProvider.family<CourseReviews, String>((
+  ref,
+  courseId,
+) {
   return ref.read(reviewRepositoryProvider).getCourseReviews(courseId);
 });
 
@@ -34,11 +38,24 @@ class ReviewsController {
     final studentId = _ref.read(authViewModelProvider).user?.id;
     if (studentId == null) throw const AppException('Please log in first.');
 
-    await _ref.read(reviewRepositoryProvider).submitReview(
+    await _ref
+        .read(reviewRepositoryProvider)
+        .submitReview(
           studentId: studentId,
           courseId: courseId,
           rating: rating,
           comment: comment,
+        );
+    final title = _ref.read(courseDetailsProvider(courseId)).value?.title;
+    _ref
+        .read(notificationsProvider.notifier)
+        .add(
+          type: NotificationType.review,
+          title: 'Review posted',
+          body: title == null
+              ? 'Thanks for your feedback!'
+              : 'Thanks for reviewing "$title".',
+          refId: courseId,
         );
     _refreshAll(courseId);
   }

@@ -7,6 +7,8 @@ import '../../data/datasources/enrollment_remote_datasource.dart';
 import '../../data/repositories/api_enrollment_repository.dart';
 import '../../domain/entities/enrollment.dart';
 import '../../domain/repositories/enrollment_repository.dart';
+import '../../../notifications/domain/entities/app_notification.dart';
+import '../../../notifications/presentation/viewmodels/notifications_viewmodel.dart';
 
 final enrollmentRepositoryProvider = Provider<EnrollmentRepository>((ref) {
   return ApiEnrollmentRepository(
@@ -40,6 +42,12 @@ class EnrollmentsViewModel extends AsyncNotifier<List<Enrollment>> {
       ...current.where((e) => e.courseId != created.courseId),
       created,
     ]);
+        ref.read(notificationsProvider.notifier).add(
+          type: NotificationType.enrolled,
+          title: 'Enrolled',
+          body: 'You enrolled in "${created.courseTitle}". Happy learning!',
+          refId: created.courseId,
+        );
   }
 }
 

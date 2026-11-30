@@ -9,11 +9,11 @@ class CourseCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   String? get _levelLabel => switch (course.level) {
-        CourseLevel.beginner => 'Beginner',
-        CourseLevel.intermediate => 'Intermediate',
-        CourseLevel.advanced => 'Advanced',
-        null => null,
-      };
+    CourseLevel.beginner => 'Beginner',
+    CourseLevel.intermediate => 'Intermediate',
+    CourseLevel.advanced => 'Advanced',
+    null => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +36,11 @@ class CourseCard extends StatelessWidget {
                   color: scheme.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(Icons.play_lesson_rounded,
-                    size: 40, color: scheme.primary),
+                child: Icon(
+                  Icons.play_lesson_rounded,
+                  size: 40,
+                  color: scheme.primary,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -48,18 +51,23 @@ class CourseCard extends StatelessWidget {
                       Text(
                         course.category,
                         style: small?.copyWith(
-                            color: scheme.primary, fontWeight: FontWeight.w600),
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     Text(
                       course.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     const SizedBox(height: 2),
-                    Text(course.instructor,
-                        style: small?.copyWith(color: scheme.outline)),
+                    Text(
+                      course.instructor,
+                      style: small?.copyWith(color: scheme.outline),
+                    ),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 12,
@@ -69,8 +77,11 @@ class CourseCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.star_rounded,
-                                size: 16, color: Color(0xFFF59E0B)),
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: Color(0xFFF59E0B),
+                            ),
                             const SizedBox(width: 2),
                             Text(
                               course.hasRating
@@ -83,15 +94,22 @@ class CourseCard extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.menu_book_outlined,
-                                size: 14, color: scheme.outline),
+                            Icon(
+                              Icons.menu_book_outlined,
+                              size: 14,
+                              color: scheme.outline,
+                            ),
                             const SizedBox(width: 2),
-                            Text('${course.lessonCount} lessons', style: small),
+                            Text(
+                              '${course.lessonCount} ${course.lessonCount == 1 ? 'lesson' : 'lessons'}',
+                              style: small,
+                            ),
                           ],
                         ),
                         if (course.durationHours != null)
                           Text('${course.durationHours}h', style: small),
-                        if (_levelLabel != null) Text(_levelLabel!, style: small),
+                        if (_levelLabel != null)
+                          Text(_levelLabel!, style: small),
                       ],
                     ),
                     const SizedBox(height: 6),
