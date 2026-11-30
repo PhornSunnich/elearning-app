@@ -11,12 +11,14 @@ class ApiCourseRepository implements CourseRepository {
 
   final CourseRemoteDataSource _remote;
 
-  @override
+   @override
   Future<CoursePage> getCourses({
     String? search,
     String? categoryId,
     int page = 0,
     int size = 10,
+    String sortBy = 'id',
+    String direction = 'asc',
   }) {
     return guardApi(() async {
       final result = await _remote.getCourses(
@@ -24,6 +26,8 @@ class ApiCourseRepository implements CourseRepository {
         categoryId: categoryId,
         page: page,
         size: size,
+        sortBy: sortBy,
+        direction: direction,
       );
       return result.toPage();
     });

@@ -13,6 +13,7 @@ Future<void> main() async {
   await Hive.initFlutter();
   await Hive.initFlutter();
   await Hive.openBox<String>('settings');
+  await Hive.openBox<String>('notifications');
 
   final container = ProviderContainer();
 

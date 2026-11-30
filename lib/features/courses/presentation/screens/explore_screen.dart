@@ -54,14 +54,23 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     });
   }
 
-  void _clearSearch() {
+  void _clearSearchOnly() {
     _searchController.clear();
     setState(() {});
     ref.read(coursesViewModelProvider.notifier).setSearch('');
   }
 
+  void _clearAllFilters() {
+    _debounce?.cancel();
+    _searchController.clear();
+    setState(() {});
+    ref.read(coursesViewModelProvider.notifier).clearFilters();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final state = ref.watch(coursesViewModelProvider);
     final notifier = ref.read(coursesViewModelProvider.notifier);
     final categories =
@@ -84,7 +93,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     ? null
                     : IconButton(
                         icon: const Icon(Icons.close),
-                        onPressed: _clearSearch,
+                        onPressed: _clearSearchOnly,
                       ),
               ),
             ),
@@ -118,6 +127,55 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 ],
               ),
             ),
+          // ---- result count, clear filters and sort
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    state.status == CoursesStatus.ready
+                        ? '${state.total} ${state.total == 1 ? 'course' : 'courses'}'
+                        : '',
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(color: scheme.outline),
+                  ),
+                ),
+                if (state.hasFilters)
+                  TextButton.icon(
+                    onPressed: _clearAllFilters,
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                    label: const Text('Clear'),
+                  ),
+                PopupMenuButton<CourseSort>(
+                  tooltip: 'Sort',
+                  initialValue: state.sort,
+                  onSelected: notifier.setSort,
+                  itemBuilder: (_) => [
+                    for (final s in CourseSort.values)
+                      PopupMenuItem(value: s, child: Text(s.label)),
+                  ],
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.sort_rounded,
+                            size: 20, color: scheme.primary),
+                        const SizedBox(width: 4),
+                        Text(
+                          state.sort.label,
+                          style: theme.textTheme.labelLarge
+                              ?.copyWith(color: scheme.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Expanded(child: _buildBody(state, notifier)),
         ],
       ),
@@ -138,11 +196,13 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
       case CoursesStatus.ready:
         if (state.items.isEmpty) {
           return EmptyView(
-            icon: Icons.school_outlined,
+            icon: Icons.search_off_rounded,
             title: 'No courses found',
-            message: state.search.isEmpty && state.categoryId == null
-                ? 'Check back soon for new courses.'
-                : 'Try a different search or category.',
+            message: state.hasFilters
+                ? 'Try a different search or category.'
+                : 'Check back soon for new courses.',
+            actionLabel: state.hasFilters ? 'Clear filters' : null,
+            onAction: state.hasFilters ? _clearAllFilters : null,
           );
         }
         return RefreshIndicator(
@@ -163,8 +223,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               final course = state.items[i];
               return CourseCard(
                 course: course,
-                onTap: () =>
-                    context.push(AppRoutes.courseDetails(course.id)),
+                onTap: () => context.push(AppRoutes.courseDetails(course.id)),
               );
             },
           ),

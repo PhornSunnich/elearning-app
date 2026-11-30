@@ -4,11 +4,13 @@ import '../entities/course_content.dart';
 import '../entities/course_page.dart';
 
 abstract class CourseRepository {
-  Future<CoursePage> getCourses({
+    Future<CoursePage> getCourses({
     String? search,
     String? categoryId,
     int page = 0,
     int size = 10,
+    String sortBy = 'id',
+    String direction = 'asc',
   });
 
   Future<Course> getCourseById(String id);

@@ -7,24 +7,27 @@ class CourseRemoteDataSource {
 
   final Dio _dio;
 
-  Future<PagedCoursesModel> getCourses({
+    Future<PagedCoursesModel> getCourses({
     String? search,
     String? categoryId,
     required int page,
     required int size,
+    String sortBy = 'id',
+    String direction = 'asc',
   }) async {
-    final res = await _dio.get(
+    final res = await _dio.get<Map<String, dynamic>>(
       '/api/courses',
-            queryParameters: {
+      queryParameters: {
         'page': page,
         'size': size,
+        'sortBy': sortBy,
+        'direction': direction,
         if (search != null && search.isNotEmpty) 'search': search,
         'categoryId': ?categoryId,
       },
     );
     return PagedCoursesModel.fromJson(res.data!);
   }
-
   Future<CourseModel> getCourse(String id) async {
     final res = await _dio.get('/api/courses/$id');
     return CourseModel.fromJson(res.data!);

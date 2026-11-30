@@ -35,9 +35,10 @@ class _LessonPlayerScreenState extends ConsumerState<LessonPlayerScreen> {
   Future<void> _toggleComplete(Lesson lesson, bool currentlyDone) async {
     setState(() => _busy = true);
     try {
-      await ref.read(lessonProgressControllerProvider).setCompleted(
+            await ref.read(lessonProgressControllerProvider).setCompleted(
             courseId: widget.courseId,
             lessonId: lesson.id,
+            lessonTitle: lesson.title,
             completed: !currentlyDone,
           );
     } on AppException catch (e) {

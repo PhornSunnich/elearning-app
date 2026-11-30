@@ -8,6 +8,9 @@ import '../../data/datasources/lesson_progress_remote_datasource.dart';
 import '../../data/repositories/api_lesson_progress_repository.dart';
 import '../../domain/entities/course_progress.dart';
 import '../../domain/repositories/lesson_progress_repository.dart';
+import '../../../courses/presentation/viewmodels/course_details_viewmodel.dart';
+import '../../../notifications/domain/entities/app_notification.dart';
+import '../../../notifications/presentation/viewmodels/notifications_viewmodel.dart';
 
 final lessonProgressRepositoryProvider =
     Provider<LessonProgressRepository>((ref) {
@@ -36,9 +39,10 @@ class LessonProgressController {
 
   final Ref _ref;
 
-  Future<void> setCompleted({
+    Future<void> setCompleted({
     required String courseId,
     required String lessonId,
+    String? lessonTitle,
     required bool completed,
   }) async {
     final studentId = _ref.read(authViewModelProvider).user?.id;
@@ -52,7 +56,36 @@ class LessonProgressController {
 
     // Reload what depends on progress.
     _ref.invalidate(courseProgressProvider(courseId));
-    _ref.invalidate(enrollmentsProvider); // My Learning progress bar
+    _ref.invalidate(enrollmentsProvider);
+
+    if (!completed) return;
+
+    final notifications = _ref.read(notificationsProvider.notifier);
+    notifications.add(
+      type: NotificationType.lessonCompleted,
+      title: 'Lesson completed',
+      body: lessonTitle == null
+          ? 'Nice work!'
+          : 'You finished "$lessonTitle".',
+      refId: courseId,
+    );
+
+    // Was that the last lesson? Notify once per course.
+    try {
+      final progress = await _ref.read(courseProgressProvider(courseId).future);
+      if (progress.percentage >= 100 &&
+          !notifications.has(NotificationType.courseCompleted, courseId)) {
+        final course = await _ref.read(courseDetailsProvider(courseId).future);
+        notifications.add(
+          type: NotificationType.courseCompleted,
+          title: 'Course completed',
+          body: 'Congratulations! You completed "${course.title}".',
+          refId: courseId,
+        );
+      }
+    } catch (_) {
+      // The progress was saved; the extra notification is optional.
+    }
   }
 }
 
