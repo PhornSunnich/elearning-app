@@ -57,6 +57,7 @@ class PagedCoursesModel {
     required this.content,
     required this.pageNumber,
     required this.last,
+    required this.totalElements,
   });
 
   factory PagedCoursesModel.fromJson(Map<String, dynamic> json) =>
@@ -66,16 +67,19 @@ class PagedCoursesModel {
             .toList(),
         pageNumber: (json['pageNumber'] as num?)?.toInt() ?? 0,
         last: json['last'] as bool? ?? true,
+        totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
       );
 
   final List<CourseModel> content;
   final int pageNumber;
   final bool last;
+  final int totalElements;
 
   CoursePage toPage() => CoursePage(
         items: content.map((c) => c.toEntity()).toList(),
         page: pageNumber,
         isLast: last,
+        total: totalElements,
       );
 }
 

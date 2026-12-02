@@ -78,6 +78,7 @@ class FakeCourseRepository implements CourseRepository {
     String? categoryId,
     int page = 0,
     int size = 10,
+    String sortBy = 'id', String direction = 'asc',
   }) async {
     await _delay();
     final q = (search ?? '').trim().toLowerCase();

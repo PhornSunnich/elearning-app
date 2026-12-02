@@ -19,6 +19,20 @@ final categoriesProvider = FutureProvider<List<CourseCategory>>((ref) {
   return ref.read(courseRepositoryProvider).getCategories();
 });
 
+/// Only fields that exist on the backend Course entity.
+enum CourseSort {
+  newest('Newest', 'id', 'desc'),
+  oldest('Oldest', 'id', 'asc'),
+  titleAsc('Title A-Z', 'title', 'asc'),
+  titleDesc('Title Z-A', 'title', 'desc');
+
+  const CourseSort(this.label, this.sortBy, this.direction);
+
+  final String label;
+  final String sortBy;
+  final String direction;
+}
+
 enum CoursesStatus { loading, ready, error }
 
 class CoursesState extends Equatable {
@@ -27,6 +41,8 @@ class CoursesState extends Equatable {
     this.items = const [],
     this.search = '',
     this.categoryId,
+    this.sort = CourseSort.newest,
+    this.total = 0,
     this.page = 0,
     this.isLast = false,
     this.isLoadingMore = false,
@@ -37,10 +53,14 @@ class CoursesState extends Equatable {
   final List<Course> items;
   final String search;
   final String? categoryId;
+  final CourseSort sort;
+  final int total;
   final int page;
   final bool isLast;
   final bool isLoadingMore;
   final String? errorMessage;
+
+  bool get hasFilters => search.isNotEmpty || categoryId != null;
 
   CoursesState copyWith({
     CoursesStatus? status,
@@ -48,6 +68,8 @@ class CoursesState extends Equatable {
     String? search,
     String? categoryId,
     bool clearCategory = false,
+    CourseSort? sort,
+    int? total,
     int? page,
     bool? isLast,
     bool? isLoadingMore,
@@ -59,6 +81,8 @@ class CoursesState extends Equatable {
       items: items ?? this.items,
       search: search ?? this.search,
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+      sort: sort ?? this.sort,
+      total: total ?? this.total,
       page: page ?? this.page,
       isLast: isLast ?? this.isLast,
       isLoadingMore: isLoadingMore ?? this.isLoadingMore,
@@ -67,8 +91,18 @@ class CoursesState extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [status, items, search, categoryId, page, isLast, isLoadingMore, errorMessage];
+  List<Object?> get props => [
+        status,
+        items,
+        search,
+        categoryId,
+        sort,
+        total,
+        page,
+        isLast,
+        isLoadingMore,
+        errorMessage,
+      ];
 }
 
 class CoursesViewModel extends Notifier<CoursesState> {
@@ -92,6 +126,17 @@ class CoursesViewModel extends Notifier<CoursesState> {
     state = id == null
         ? state.copyWith(clearCategory: true)
         : state.copyWith(categoryId: id);
+    _fetch(reset: true);
+  }
+
+  void setSort(CourseSort sort) {
+    if (sort == state.sort) return;
+    state = state.copyWith(sort: sort);
+    _fetch(reset: true);
+  }
+
+  void clearFilters() {
+    state = state.copyWith(search: '', clearCategory: true);
     _fetch(reset: true);
   }
 
@@ -124,11 +169,14 @@ class CoursesViewModel extends Notifier<CoursesState> {
             search: state.search.isEmpty ? null : state.search,
             categoryId: state.categoryId,
             page: nextPage,
+            sortBy: state.sort.sortBy,
+            direction: state.sort.direction,
           );
       if (requestId != _requestId) return; // a newer request replaced this one
       state = state.copyWith(
         status: CoursesStatus.ready,
         items: reset ? result.items : [...state.items, ...result.items],
+        total: result.total,
         page: result.page,
         isLast: result.isLast,
         isLoadingMore: false,
